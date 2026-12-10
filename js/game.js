@@ -129,7 +129,10 @@ export class GameEngine {
     this.source = null;
   }
 
-  songTime() { return this.audio.currentTime - this.startCtxTime; }
+  songTime() {
+    const lat = this.audio.outputLatency || this.audio.baseLatency || 0;
+    return this.audio.currentTime - this.startCtxTime - lat;
+  }
 
   _onKeyDown(e) {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -452,3 +455,148 @@ export class GameEngine {
         g.save();
         g.globalAlpha = (1 - k) * 0.9;
         g.strokeStyle = gradeColor(e.grade);
+        g.lineWidth = 3;
+        g.beginPath();
+        g.arc(cx, this.hitY, 10 + k * 42, 0, Math.PI * 2);
+        g.stroke();
+        g.restore();
+      } else if (e.kind === 'spark') {
+        g.save();
+        g.globalAlpha = (1 - k) * 0.9;
+        g.fillStyle = gradeColor(e.grade);
+        const px = cx + e.vx * age;
+        const py = this.hitY + e.vy * age + 180 * age * age;
+        g.beginPath();
+        g.arc(px, py, Math.max(0.5, 3 * (1 - k)), 0, Math.PI * 2);
+        g.fill();
+        g.restore();
+      } else if (e.kind === 'ghost') {
+        g.save();
+        g.globalAlpha = (1 - k) * 0.55;
+        g.fillStyle = LANE_GLOW[e.lane] + '0.6)';
+        const gx = this.fieldX + e.lane * this.laneW + 4;
+        g.fillRect(gx, this.hitY - 14, this.laneW - 8, 28);
+        g.restore();
+      }
+    }
+  }
+
+  _drawHUD(t) {
+    const g = this.g;
+    const W = this.W;
+    const H = this.H;
+    if (this.popups.length > 100) {
+      this.popups = this.popups.filter((p) => t - p.born <= 0.7);
+    }
+    g.save();
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+
+    g.fillStyle = 'rgba(255,255,255,.92)';
+    g.font = '900 32px Orbitron, sans-serif';
+    g.shadowBlur = 10;
+    g.shadowColor = 'rgba(34,211,238,.5)';
+    g.fillText(Math.round(this.displayScore).toLocaleString('pt-BR'), W / 2, 42);
+
+    g.shadowBlur = 0;
+    g.fillStyle = 'rgba(220,240,255,.55)';
+    g.font = '600 13px Inter, sans-serif';
+    g.fillText('ACC ' + (this.score.accuracy * 100).toFixed(1) + '%', W / 2, 72);
+
+    if (this.score.combo >= 2) {
+      const pulse = 1 + this.comboPulse * 0.18;
+      g.save();
+      g.translate(W / 2, 108);
+      g.scale(pulse, pulse);
+      g.fillStyle = '#22d3ee';
+      g.font = '900 26px Orbitron, sans-serif';
+      g.shadowBlur = 14;
+      g.shadowColor = 'rgba(34,211,238,.8)';
+      g.fillText(this.score.combo + 'x', 0, 0);
+      g.restore();
+    }
+
+    g.shadowBlur = 0;
+    g.textAlign = 'right';
+    g.fillStyle = 'rgba(220,240,255,.35)';
+    g.font = '600 11px Inter, sans-serif';
+    g.fillText(Math.round(this.fps) + ' FPS', W - 10, 16);
+
+    for (const p of this.popups) {
+      const age = t - p.born;
+      if (age < 0 || age > 0.7) continue;
+      const a = 1 - age / 0.7;
+      const yy = 150 - age * 70;
+      g.save();
+      g.globalAlpha = a;
+      g.fillStyle = p.color;
+      g.font = '900 22px Orbitron, sans-serif';
+      g.textAlign = 'center';
+      g.shadowBlur = 12;
+      g.shadowColor = p.color;
+      g.fillText(p.text, W / 2 + p.x, yy);
+      g.restore();
+    }
+
+    g.restore();
+  }
+
+  _drawCountdown(t) {
+    if (t > 0) return;
+    const remaining = -t;
+    const num = Math.ceil(remaining);
+    if (num < 1 || num > 3) return;
+    const frac = remaining - (num - 1);
+    const scale = 0.5 + frac * 0.5;
+    const alpha = Math.min(1, (1 - frac) * 2 + 0.3);
+    const g = this.g;
+    g.save();
+    g.globalAlpha = alpha;
+    g.translate(this.W / 2, this.H / 2);
+    g.scale(scale, scale);
+    g.fillStyle = '#22d3ee';
+    g.font = '900 120px Orbitron, sans-serif';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.shadowBlur = 40;
+    g.shadowColor = '#22d3ee';
+    g.fillText(String(num), 0, 0);
+    g.restore();
+  }
+}
+
+function clampNum(v, lo, hi) {
+  const n = Number(v);
+  if (!Number.isFinite(n)) return lo;
+  return Math.max(lo, Math.min(hi, n));
+}
+
+function shade(hex, amount) {
+  const n = parseInt(String(hex).replace('#', ''), 16);
+  const r = Math.max(0, Math.min(255, ((n >> 16) & 0xff) + amount));
+  const gg = Math.max(0, Math.min(255, ((n >> 8) & 0xff) + amount));
+  const b = Math.max(0, Math.min(255, (n & 0xff) + amount));
+  return 'rgb(' + r + ',' + gg + ',' + b + ')';
+}
+
+function roundRect(g, x, y, w, h, r) {
+  const rr = Math.min(r, w / 2, h / 2);
+  g.beginPath();
+  g.moveTo(x + rr, y);
+  g.lineTo(x + w - rr, y);
+  g.quadraticCurveTo(x + w, y, x + w, y + rr);
+  g.lineTo(x + w, y + h - rr);
+  g.quadraticCurveTo(x + w, y + h, x + w - rr, y + h);
+  g.lineTo(x + rr, y + h);
+  g.quadraticCurveTo(x, y + h, x, y + h - rr);
+  g.lineTo(x, y + rr);
+  g.quadraticCurveTo(x, y, x + rr, y);
+  g.closePath();
+}
+
+function gradeColor(grade) {
+  if (grade === 'PERFECT') return '#22d3ee';
+  if (grade === 'GREAT') return '#a78bfa';
+  if (grade === 'GOOD') return '#fbbf24';
+  return '#ff4d6d';
+}
