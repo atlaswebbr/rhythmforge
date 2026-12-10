@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="theme-color" content="#06060e" />
+<meta name="description" content="RhythmForge — jogo de ritmo 100% no navegador. Arraste sua música e o beatmap é gerado automaticamente." />
+<title>RhythmForge — seu áudio, seu beatmap</title>
+
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/orbitron@5/700.css" />
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/orbitron@5/900.css" />
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/inter@5/400.css" />
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/inter@5/600.css" />
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/inter@5/800.css" />
+<link rel="stylesheet" href="./style.css?v=1" />
+</head>
+<body>
+
+<div class="bg-fx" aria-hidden="true">
+  <div class="bg-grid"></div>
+  <div class="orb orb-a"></div>
+  <div class="orb orb-b"></div>
+  <div class="orb orb-c"></div>
+  <div class="beams"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+  <div class="scanlines"></div>
+</div>
+
+<div id="app">
+
+  <!-- ══════════ MENU ══════════ -->
+  <section id="screen-menu" class="screen is-active">
+    <div class="menu-wrap">
+      <header class="brand">
+        <h1 class="logo"><span>RHYTHM</span><em>FORGE</em></h1>
+        <p class="tagline">Arraste sua música. O beatmap é forjado na hora — sem conta, sem anúncio, sem servidor.</p>
+      </header>
+
+      <div id="dropzone" class="dropzone" tabindex="0" role="button" aria-label="Escolher arquivo de áudio">
+        <svg class="dz-icon" viewBox="0 0 48 48" width="52" height="52" aria-hidden="true">
+          <path d="M19 34V13l16-4v21" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+          <circle cx="15" cy="34" r="4.4" fill="none" stroke="currentColor" stroke-width="2.6"/>
+          <circle cx="31" cy="30" r="4.4" fill="none" stroke="currentColor" stroke-width="2.6"/>
+        </svg>
+        <p class="dz-title">Solte o arquivo de áudio aqui</p>
+        <p class="dz-sub">ou <strong>clique para escolher</strong></p>
+        <p class="dz-formats">MP3 · OGG · WAV · FLAC · M4A &nbsp;—&nbsp; até 15 min, processado localmente</p>
+      </div>
+
+      <div class="keys-hint">
+        <span class="hint-label">Teclas</span>
+        <kbd data-lane="0">A</kbd><kbd data-lane="1">S</kbd><kbd data-lane="2">D</kbd><kbd data-lane="3">F</kbd>
+        <span class="hint-sep">·</span>
+        <kbd class="kbd-sm">ESC</kbd><span class="hint-label">pausa</span>
+      </div>
+
+      <section class="panel history-panel">
+        <div class="panel-head">
+          <h2>Histórico local</h2>
+          <button id="btn-clear-history" class="btn btn-ghost btn-xs" type="button">Limpar</button>
+        </div>
+        <div id="history-list" class="history-list"></div>
+        <p id="history-empty" class="empty-msg">Nenhuma partida ainda. Suas pontuações ficam só neste navegador.</p>
+      </section>
+    </div>
+  </section>
+
+  <!-- ══════════ LOADING ══════════ -->
+  <section id="screen-loading" class="screen">
+    <div class="center-card">
+      <div class="loader-ring"><span></span></div>
+      <h2 class="screen-title">Forjando beatmap</h2>
+      <p id="loading-song" class="song-line">—</p>
+      <div class="progress"><div id="progress-fill" class="progress-fill"></div></div>
+      <p id="progress-label" class="progress-label">0%</p>
+      <p id="loading-status" class="muted">Preparando…</p>
+      <p class="tip">Dica: tudo roda em WASM/JS no seu navegador. Seu áudio nunca sai da sua máquina.</p>
+    </div>
+  </section>
+
+  <!-- ══════════ DIFICULDADE ══════════ -->
+  <section id="screen-difficulty" class="screen">
+    <div class="diff-wrap">
+      <h2 class="screen-title">Escolha a dificuldade</h2>
+
+      <div class="song-card">
+        <div class="song-main">
+          <p id="song-title" class="song-title">—</p>
+          <p id="song-meta" class="muted">—</p>
+        </div>
+        <div class="song-bpm">
+          <label for="bpm-input">BPM</label>
+          <input id="bpm-input" type="number" min="30" max="300" step="0.1" value="120" />
+          <span id="bpm-badge" class="badge">auto</span>
+        </div>
+      </div>
+      <p id="bpm-warning" class="warning hidden">⚠ Confiança baixa na detecção de BPM. Se as notas parecerem fora do tempo, ajuste o valor acima.</p>
+
+      <div id="difficulty-grid" class="difficulty-grid"></div>
+
+      <div class="settings-row">
+        <div class="setting">
+          <label for="speed-range">Velocidade de queda <b id="speed-value">1.0×</b></label>
+          <input id="speed-range" type="range" min="0.5" max="2.5" step="0.1" value="1" />
+        </div>
+        <div class="setting">
+          <label for="volume-range">Volume da música <b id="volume-value">90%</b></label>
+          <input id="volume-range" type="range" min="0" max="1" step="0.05" value="0.9" />
+        </div>
+        <div class="setting preview">
+          <label>Notas no mapa</label>
+          <p id="note-preview" class="preview-value">—</p>
+        </div>
+      </div>
+
+      <div class="actions">
+        <button id="btn-back" class="btn btn-ghost" type="button">← Trocar música</button>
+        <button id="btn-start" class="btn btn-primary btn-lg" type="button">Iniciar ▶</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ══════════ GAME ══════════ -->
+  <section id="screen-game" class="screen screen-game">
+    <canvas id="game-canvas"></canvas>
+    <div id="pause-overlay" class="pause-overlay hidden">
+      <div class="pause-card">
+        <h2>Pausado</h2>
+        <button id="btn-resume" class="btn btn-primary" type="button">Continuar</button>
+        <button id="btn-restart" class="btn btn-ghost" type="button">Recomeçar</button>
+        <button id="btn-quit" class="btn btn-ghost" type="button">Sair</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ══════════ RESULT ══════════ -->
+  <section id="screen-result" class="screen">
+    <div class="result-wrap">
+      <div class="result-top">
+        <div id="result-grade" class="grade">S</div>
+        <div class="result-headline">
+          <p id="result-song" class="song-title">—</p>
+          <p id="result-difficulty" class="muted">—</p>
+          <p id="result-fc" class="fc-badge hidden">FULL COMBO</p>
+        </div>
+      </div>
+
+      <div class="stat-grid">
+        <div class="stat"><span class="stat-label">Score</span><span id="result-score" class="stat-value">0</span></div>
+        <div class="stat"><span class="stat-label">Accuracy</span><span id="result-accuracy" class="stat-value">0%</span></div>
+        <div class="stat"><span class="stat-label">Max combo</span><span id="result-combo" class="stat-value">0</span></div>
+        <div class="stat"><span class="stat-label">BPM</span><span id="result-bpm" class="stat-value">0</span></div>
+      </div>
+
+      <div id="result-breakdown" class="breakdown"></div>
+
+      <div class="actions">
+        <button id="btn-retry" class="btn btn-primary btn-lg" type="button">Jogar de novo</button>
+        <button id="btn-change-difficulty" class="btn btn-ghost" type="button">Mudar dificuldade</button>
+        <button id="btn-new-song" class="btn btn-ghost" type="button">Nova música</button>
+      </div>
+    </div>
+  </section>
+
+</div>
+
+<input id="file-input" type="file" accept="audio/*,.mp3,.ogg,.oga,.wav,.flac,.m4a,.aac,.opus,.webm" hidden />
+<div id="toast-root" class="toast-root" aria-live="polite"></div>
+
+<script type="module" src="./js/main.js?v=1"></script>
+</body>
+</html>
