@@ -1,11 +1,11 @@
 // js/main.js
 // Entry point: só orquestração. Nenhuma lógica de jogo mora aqui.
 
-import { loadAudioFile, getAudioContext, resumeAudioContext } from './audio.js?v=1';
-import { analyzeAudio, buildBeatmap, DIFFICULTIES } from './beatmap.js?v=1';
-import { GameEngine } from './game.js?v=1';
-import * as ui from './ui.js?v=1';
-import { saveScore, getHistory, clearHistory, getConfig, saveConfig } from './storage.js?v=1';
+import { loadAudioFile, getAudioContext, resumeAudioContext } from './audio.js?v=3';
+import { analyzeAudio, buildBeatmap, DIFFICULTIES } from './beatmap.js?v=3';
+import { GameEngine } from './game.js?v=3';
+import * as ui from './ui.js?v=3';
+import { saveScore, getHistory, clearHistory, getConfig, saveConfig } from './storage.js?v=3';
 
 const state = {
   file: null,
@@ -193,6 +193,12 @@ function changeDifficulty() {
 
 /* ── boot ── */
 function init() {
+  // Rede de segurança: se qualquer módulo lançar na importação (ex.: JS antigo
+  // cacheado pelo GitHub Pages), o usuário vê o motivo em vez de uma página morta.
+  window.addEventListener('error', (e) => {
+    try { ui.toast('Erro no script: ' + (e.message || 'desconhecido') + '. Faça um hard refresh (Ctrl+Shift+R).'); } catch (_) {}
+  });
+
   const cfg = getConfig();
   ui.setSettingsUI({ speed: cfg.speed, musicVolume: cfg.musicVolume });
   ui.buildDifficultyGrid(state.difficultyId, selectDifficulty);
